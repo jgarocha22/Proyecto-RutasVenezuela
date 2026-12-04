@@ -1,7 +1,6 @@
 
--- ORIGEN: base del compañero (06_datos_prueba) ampliada por Juan:
 --   las 54 tablas con pocos datos, de varias regiones, y coherentes
---   con todas las reglas (T1-T16, R2-R39).
+--   con todas las reglas de restricciones (T1-T16, R2-R39).
 -- derivadas (niveles, insignias, notificaciones, credenciales canjeadas)
 -- se insertan de forma explícita.
 -- Datos turísticos reales (lugares y coordenadas aproximadas); personas, comercios,
