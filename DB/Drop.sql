@@ -1,0 +1,64 @@
+-- Borrado de todas las tablas (una por entidad) y luego del esquema.
+
+BEGIN;
+    SET search_path=rutas,pg_catalog;
+
+    DROP TABLE IF EXISTS notificacion CASCADE;
+    DROP TABLE IF EXISTS sigue CASCADE;
+    DROP TABLE IF EXISTS completa CASCADE;
+    DROP TABLE IF EXISTS contiene CASCADE;
+    DROP TABLE IF EXISTS coleccion CASCADE;
+    DROP TABLE IF EXISTS alcanza CASCADE;
+    DROP TABLE IF EXISTS nivel CASCADE;
+    DROP TABLE IF EXISTS incidencia CASCADE;
+    DROP TABLE IF EXISTS elemento_afectado CASCADE;
+    DROP TABLE IF EXISTS evaluacion CASCADE;
+    DROP TABLE IF EXISTS elemento_evaluable CASCADE;
+    DROP TABLE IF EXISTS visita CASCADE;
+    DROP TABLE IF EXISTS recorrido CASCADE;
+    DROP TABLE IF EXISTS validador_servicio CASCADE;
+    DROP TABLE IF EXISTS validador_hito CASCADE;
+    DROP TABLE IF EXISTS credencial CASCADE;
+    DROP TABLE IF EXISTS reserva_experiencia CASCADE;
+    DROP TABLE IF EXISTS sesion_experiencia CASCADE;
+    DROP TABLE IF EXISTS experiencia_servicio CASCADE;
+    DROP TABLE IF EXISTS experiencia_hito CASCADE;
+    DROP TABLE IF EXISTS experiencia CASCADE;
+    DROP TABLE IF EXISTS servicio CASCADE;
+    DROP TABLE IF EXISTS validador CASCADE;
+    DROP TABLE IF EXISTS administrador CASCADE;
+    DROP TABLE IF EXISTS institucion CASCADE;
+    DROP TABLE IF EXISTS comercio CASCADE;
+    DROP TABLE IF EXISTS guia_especialidad CASCADE;
+    DROP TABLE IF EXISTS guia_idioma CASCADE;
+    DROP TABLE IF EXISTS guia CASCADE;
+    DROP TABLE IF EXISTS visitante_accesibilidad CASCADE;
+    DROP TABLE IF EXISTS visitante CASCADE;
+    DROP TABLE IF EXISTS usuario CASCADE;
+    DROP TABLE IF EXISTS ruta_categoria CASCADE;
+    DROP TABLE IF EXISTS adscripcion CASCADE;
+    DROP TABLE IF EXISTS secuencia CASCADE;
+    DROP TABLE IF EXISTS ruta_dinamica_preferencia CASCADE;
+    DROP TABLE IF EXISTS ruta_dinamica CASCADE;
+    DROP TABLE IF EXISTS ruta_fija CASCADE;
+    DROP TABLE IF EXISTS ruta_turistica CASCADE;
+    DROP TABLE IF EXISTS punto_itinerario CASCADE;
+    DROP TABLE IF EXISTS parada_via CASCADE;
+    DROP TABLE IF EXISTS parada_hito CASCADE;
+    DROP TABLE IF EXISTS parada CASCADE;
+    DROP TABLE IF EXISTS via_modo CASCADE;
+    DROP TABLE IF EXISTS via CASCADE;
+    DROP TABLE IF EXISTS punto_anclaje CASCADE;
+    DROP TABLE IF EXISTS evento_temporal CASCADE;
+    DROP TABLE IF EXISTS hito_categoria CASCADE;
+    DROP TABLE IF EXISTS hito_horario CASCADE;
+    DROP TABLE IF EXISTS hito CASCADE;
+    DROP TABLE IF EXISTS categoria CASCADE;
+    DROP TABLE IF EXISTS parroquia CASCADE;
+    DROP TABLE IF EXISTS municipio CASCADE;
+    DROP TABLE IF EXISTS estado CASCADE;
+
+    -- Elimina además los tipos, funciones, procedimientos y vistas que queden en el esquema por si acaso
+    RESET search_path;
+    DROP SCHEMA IF EXISTS rutas CASCADE;
+COMMIT;
