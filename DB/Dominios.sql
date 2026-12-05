@@ -38,7 +38,7 @@ BEGIN;
     CREATE TYPE verificacion AS ENUM ('preliminar','confirmado');
     CREATE TYPE severidad AS ENUM ('bajo','medio','critico');
 
-    -- ORIGEN: Juan (v1, fn_ahora) está las funciones auxiliares de hora local de Venezuela necesario
+    -- Son las funciones auxiliares de hora local de Venezuela (necesario)
     CREATE FUNCTION hoy_vzla() RETURNS date LANGUAGE sql STABLE
     AS $$ SELECT (now() AT TIME ZONE 'America/Caracas')::date $$;
     CREATE FUNCTION ts_vzla(p_dias integer, p_hora time) RETURNS timestamptz LANGUAGE sql STABLE
