@@ -1,0 +1,46 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">División Territorial</h1>
+      <p class="page-subtitle">
+        Gestión de estados, municipios y parroquias (v_territorio · fn_crear_territorio /
+        fn_eliminar_parroquia).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nueva parroquia
+      </button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="surface-card stat-card">
+      <span class="stat-label">Estados</span>
+      <span class="stat-value">{{ totalEstados() }}</span>
+    </div>
+    <div class="surface-card stat-card">
+      <span class="stat-label">Municipios</span>
+      <span class="stat-value">{{ totalMunicipios() }}</span>
+    </div>
+    <div class="surface-card stat-card">
+      <span class="stat-label">Parroquias</span>
+      <span class="stat-value">{{ territorios().length }}</span>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="territorios()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar estado, municipio o parroquia..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>

@@ -1,0 +1,65 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">RutasVenezuela · Panel Principal</h1>
+      <p class="page-subtitle">
+        Etapa 1: Layout responsive, navegación lazy-loaded y componente de tabla reutilizable.
+      </p>
+    </div>
+
+    <div class="page-actions">
+      @if (connectionOk() === true) {
+        <span class="status-pill status-pill--ok">
+          <mat-icon>check_circle</mat-icon>
+          Conexión verificada ({{ hitos().length }} hitos)
+        </span>
+      } @else if (connectionOk() === false) {
+        <span class="status-pill status-pill--err">
+          <mat-icon>error</mat-icon>
+          Sin conexión con Supabase
+        </span>
+      }
+      <button mat-stroked-button type="button" (click)="cargarPreviewHitos()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Recargar v_hitos
+      </button>
+    </div>
+  </div>
+
+  <section class="modules-grid">
+    @for (mod of quickModules; track mod.route) {
+      <a [routerLink]="mod.route" class="module-card surface-card">
+        <div class="module-card__top">
+          <div class="module-card__icon">
+            <mat-icon>{{ mod.icon }}</mat-icon>
+          </div>
+          <span class="stage-tag">{{ mod.stage }}</span>
+        </div>
+        <h2 class="module-card__title">{{ mod.title }}</h2>
+        <p class="module-card__desc">{{ mod.description }}</p>
+      </a>
+    }
+  </section>
+
+  <section class="demo-section">
+    <div class="demo-header">
+      <h2 class="section-title">Vista previa del componente reutilizable de tabla (v_hitos)</h2>
+      <p class="section-subtitle">
+        Incluye búsqueda instantánea, ordenamiento por columnas, paginado y acciones configurables.
+      </p>
+    </div>
+
+    <app-data-table
+      [data]="hitos()"
+      [columns]="columns"
+      [loading]="loading()"
+      [showView]="true"
+      [showEdit]="true"
+      [showDelete]="true"
+      searchPlaceholder="Buscar hito, estado, municipio o categoría..."
+      (view)="onPreviewView($event)"
+      (edit)="onPreviewEdit($event)"
+      (delete)="onPreviewDelete($event)"
+    />
+  </section>
+</div>

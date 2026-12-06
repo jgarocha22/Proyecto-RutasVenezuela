@@ -1,0 +1,31 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">Hitos Turísticos</h1>
+      <p class="page-subtitle">
+        CRUD completo de hitos con territorio, vía, categorías y horarios (v_hitos ·
+        fn_crear_hito / fn_actualizar_hito / fn_eliminar_hito).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nuevo hito
+      </button>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="hitos()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar hito, ubicación, vía o categoría..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>
