@@ -941,5 +941,90 @@ BEGIN;
   CREATE TRIGGER parada_limpieza_punto AFTER DELETE ON parada FOR EACH ROW EXECUTE FUNCTION tg_parada_limpieza_punto();
   CREATE TRIGGER parada_delete_guard BEFORE DELETE ON parada FOR EACH ROW EXECUTE FUNCTION tg_parada_delete_guard();
 
-  
+  -- Todo lo que es FVA-01/02/03 (JOIN + GROUP BY/HAVING).
+
+  -- Niveles y colecciones se recalculan para el visitante tras cada visita/recorrido.
+  CREATE FUNCTION recalcular_progreso(p_tipo tipo_doc,p_doc texto) 
+  RETURNS void 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE v_rutas bigint; v_hitos bigint; v_cons CURSOR(c_tipo tipo_doc,c_doc texto) FOR
+    SELECT c.nombre_coleccion 
+    FROM coleccion c
+      JOIN contiene k ON k.nombre_coleccion=c.nombre_coleccion
+      LEFT JOIN visita v ON v.id_hito=k.id_hito AND v.tipo_documento=c_tipo AND v.numero_documento=c_doc AND v.fecha_hora<=clock_timestamp()
+     GROUP BY c.nombre_coleccion
+    HAVING count(*)>=2 AND count(v.id_hito)=count(*);
+    v_col texto;
+  BEGIN
+    SELECT count(DISTINCT id_ruta) INTO v_rutas 
+    FROM recorrido
+    WHERE tipo_documento=p_tipo AND numero_documento=p_doc AND completado AND fecha_fin<=clock_timestamp();
+
+    SELECT count(DISTINCT id_hito) INTO v_hitos 
+    FROM visita
+    WHERE tipo_documento=p_tipo AND numero_documento=p_doc AND fecha_hora<=clock_timestamp();
+    INSERT INTO alcanza (tipo_documento,numero_documento,nombre_nivel,fecha)
+
+    SELECT p_tipo,p_doc,n.nombre_nivel,clock_timestamp() 
+    FROM nivel n
+    WHERE n.minimo_rutas<=v_rutas AND n.minimo_hitos<=v_hitos
+    ON CONFLICT DO NOTHING;
+    OPEN v_cons(p_tipo,p_doc);
+    LOOP
+      FETCH v_cons INTO v_col;
+      EXIT WHEN NOT FOUND;
+      INSERT INTO completa (tipo_documento,numero_documento,nombre_coleccion,fecha) VALUES (p_tipo,p_doc,v_col,clock_timestamp()) ON CONFLICT DO NOTHING;
+    END LOOP;
+    CLOSE v_cons;
+  END $$;
+
+  CREATE FUNCTION tg_progreso() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    PERFORM recalcular_progreso(NEW.tipo_documento,NEW.numero_documento);
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER progreso_visita AFTER INSERT OR UPDATE ON visita FOR EACH ROW EXECUTE FUNCTION tg_progreso();
+  CREATE TRIGGER progreso_recorrido AFTER INSERT OR UPDATE ON recorrido FOR EACH ROW EXECUTE FUNCTION tg_progreso();
+  CREATE TRIGGER progreso_visitante AFTER INSERT ON visitante FOR EACH ROW EXECUTE FUNCTION tg_progreso();
+
+  -- FVA-03: incidencia confirmada activa -> notificar a seguidores de rutas afectadas
+  CREATE FUNCTION tg_alertas() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF NEW.estado_verificacion='confirmado' AND NEW.estado_operativo='activo'
+       AND coalesce(NEW.fecha_prorroga,NEW.fecha_estimada_resolucion)>=now() THEN
+      IF TG_OP='UPDATE' THEN
+        IF OLD.estado_verificacion='confirmado' THEN RETURN NEW; END IF;
+      END IF;
+
+      -- Rutas que pasan por un hito afectado o por un hito sobre una vía afectada
+      INSERT INTO notificacion (fecha_hora,mensaje,leida,tipo_documento,numero_documento,numero_reporte)
+      SELECT DISTINCT now(),NEW.narrativa,false,f.tipo_documento,f.numero_documento,NEW.numero_reporte
+      FROM sigue f
+        JOIN secuencia q ON q.id_ruta=f.id_ruta
+        JOIN hito h ON h.id_punto=q.id_punto
+        LEFT JOIN via v ON v.id_via=h.id_via
+      WHERE f.fecha_suscripcion<=now() AND NEW.id_afectado IN (h.id_afectado,v.id_afectado)
+      ON CONFLICT DO NOTHING;
+
+      -- Rutas que pasan por una parada sobre una vía afectada
+      INSERT INTO notificacion (fecha_hora,mensaje,leida,tipo_documento,numero_documento,numero_reporte)
+      SELECT DISTINCT now(),NEW.narrativa,false,f.tipo_documento,f.numero_documento,NEW.numero_reporte
+      FROM sigue f
+        JOIN secuencia q ON q.id_ruta=f.id_ruta
+        JOIN parada p ON p.id_punto=q.id_punto
+        JOIN parada_via pv ON pv.codigo_terminal=p.codigo_terminal
+        JOIN via v ON v.id_via=pv.id_via
+      WHERE f.fecha_suscripcion<=now() AND v.id_afectado=NEW.id_afectado
+      ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER incidencia_alerta AFTER INSERT OR UPDATE ON incidencia FOR EACH ROW EXECUTE FUNCTION tg_alertas();
 COMMIT;
