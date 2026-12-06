@@ -856,5 +856,90 @@ BEGIN;
   END $$;
   CREATE TRIGGER visita_guard BEFORE INSERT OR UPDATE ON visita FOR EACH ROW EXECUTE FUNCTION tg_sin_futuro();
   CREATE TRIGGER recorrido_guard BEFORE INSERT OR UPDATE ON recorrido FOR EACH ROW EXECUTE FUNCTION tg_sin_futuro();
+
+  --PROTECCIÓN DE BORRADO
+  CREATE FUNCTION tg_hito_delete_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    PERFORM 1 FROM secuencia 
+    WHERE id_punto=OLD.id_punto LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-eliminar hito: "%" forma parte de una ruta; retírelo de la ruta primero',OLD.nombre_hito; END IF;
+
+    PERFORM 1 FROM visita 
+    WHERE id_hito=OLD.id_hito LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-eliminar hito: "%" tiene visitas registradas; márquelo como cerrado en lugar de eliminarlo',OLD.nombre_hito; END IF;
+
+    PERFORM 1 FROM credencial 
+    WHERE id_hito=OLD.id_hito LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-eliminar hito: "%" tiene credenciales emitidas',OLD.nombre_hito; END IF;
+
+    PERFORM 1 FROM evaluacion 
+    WHERE id_evaluable=OLD.id_evaluable LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-eliminar hito: "%" tiene evaluaciones registradas',OLD.nombre_hito; END IF;
+
+    PERFORM 1 FROM incidencia 
+    WHERE id_afectado=OLD.id_afectado LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-eliminar hito: "%" tiene incidencias registradas',OLD.nombre_hito; END IF;
+    RETURN OLD;
+  END $$;
+  CREATE TRIGGER hito_delete_guard BEFORE DELETE ON hito FOR EACH ROW EXECUTE FUNCTION tg_hito_delete_guard();
+
+  -- Al borrar un hito se eliminan sus claves sustitutas huérfanas
+  CREATE FUNCTION tg_hito_limpieza() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    DELETE FROM elemento_evaluable 
+    WHERE id_evaluable=OLD.id_evaluable;
+
+    DELETE FROM elemento_afectado 
+    WHERE id_afectado=OLD.id_afectado;
+
+    DELETE FROM punto_itinerario 
+    WHERE id_punto=OLD.id_punto;
+    RETURN OLD;
+  END $$;
+  CREATE TRIGGER hito_limpieza AFTER DELETE ON hito FOR EACH ROW EXECUTE FUNCTION tg_hito_limpieza();
+
+  CREATE FUNCTION tg_parada_limpieza() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    DELETE FROM parada_via 
+    WHERE codigo_terminal=OLD.codigo_terminal;
+
+    DELETE FROM parada_hito 
+    WHERE codigo_terminal=OLD.codigo_terminal;
+    RETURN OLD;
+  END $$;
+  CREATE TRIGGER parada_limpieza BEFORE DELETE ON parada FOR EACH ROW EXECUTE FUNCTION tg_parada_limpieza();
+
+  CREATE FUNCTION tg_parada_delete_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    PERFORM 1 FROM secuencia 
+    WHERE id_punto=OLD.id_punto LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'HU-04: la parada "%" forma parte de una ruta; retírela primero',OLD.nombre; END IF;
+    RETURN OLD;
+  END $$;
+
+  CREATE FUNCTION tg_parada_limpieza_punto() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    DELETE FROM punto_itinerario 
+    WHERE id_punto=OLD.id_punto;
+    RETURN OLD;
+  END $$;
+  CREATE TRIGGER parada_limpieza_punto AFTER DELETE ON parada FOR EACH ROW EXECUTE FUNCTION tg_parada_limpieza_punto();
+  CREATE TRIGGER parada_delete_guard BEFORE DELETE ON parada FOR EACH ROW EXECUTE FUNCTION tg_parada_delete_guard();
+
   
 COMMIT;
