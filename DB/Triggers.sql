@@ -551,4 +551,310 @@ BEGIN;
   END $$;
   CREATE CONSTRAINT TRIGGER ct_cred_promo AFTER INSERT OR UPDATE ON credencial DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_credencial_promo();
 
+  -- REGLAS INMEDIATAS (BEFORE) credencial, incidencia, sesión, reserva
+  -- (R9-R17, R22-R25, R36, R40-R49, R52, R55, R60).
+
+  -- R14/R22/R23/R36/R42: ciclo de vida de la credencial
+  CREATE FUNCTION tg_credencial_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE
+    v_hito hito%ROWTYPE; v_serv servicio%ROWTYPE; v_com comercio%ROWTYPE;
+    v_res reserva_experiencia%ROWTYPE; v_ses sesion_experiencia%ROWTYPE;
+    v_local timestamp; v_dia integer;
+  BEGIN
+    IF TG_OP='INSERT' THEN
+      IF NEW.estado_pase<>'emitido' THEN RAISE EXCEPTION 'R22: una credencial nace en estado emitido'; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP='DELETE' THEN RAISE EXCEPTION 'R22: las credenciales se conservan (no se eliminan)'; END IF;
+    IF OLD.estado_pase<>'emitido' AND NEW IS DISTINCT FROM OLD THEN
+      RAISE EXCEPTION 'R22: una credencial % ya es terminal y no se modifica',OLD.estado_pase;
+    END IF;
+    IF NEW.estado_pase='canjeado' AND OLD.estado_pase='emitido' THEN
+      v_local:=NEW.fecha_hora_canje AT TIME ZONE 'America/Caracas';
+      v_dia:=dia_semana_vzla(NEW.fecha_hora_canje);
+      IF hora_a_fecha_vzla(NEW.fecha_hora_canje)<>hora_a_fecha_vzla(NEW.fecha_hora_programada) THEN
+        RAISE EXCEPTION 'R14: la credencial solo se canjea en la fecha programada';
+      END IF;
+      IF NEW.id_hito IS NOT NULL THEN
+        SELECT * INTO v_hito 
+        FROM hito 
+        WHERE id_hito=NEW.id_hito;
+        IF v_hito.estado_operativo<>'disponible' THEN RAISE EXCEPTION 'R14: el hito no está disponible'; END IF;
+
+        PERFORM 1 FROM validador_hito 
+        WHERE id_validador=NEW.id_validador AND id_hito=NEW.id_hito;
+        IF NOT FOUND THEN RAISE EXCEPTION 'R23: el validador no está autorizado para este hito'; END IF;
+        IF NOT v_hito.libre_acceso THEN
+          PERFORM 1 FROM hito_horario 
+          WHERE id_hito=v_hito.id_hito AND dia=v_dia
+             AND v_local::time>=hora_apertura AND v_local::time<hora_cierre;
+          IF NOT FOUND THEN RAISE EXCEPTION 'R36: canje fuera del horario del hito'; END IF;
+        END IF;
+      ELSE
+        SELECT * INTO v_serv 
+        FROM servicio
+        WHERE id_servicio=NEW.id_servicio;
+
+        SELECT * INTO v_com 
+        FROM comercio 
+        WHERE rif=v_serv.rif_comercio;
+        IF v_serv.estado_disponibilidad<>'disponible' THEN RAISE EXCEPTION 'R14: el servicio no está disponible'; END IF;
+
+        PERFORM 1 FROM validador_servicio 
+        WHERE id_validador=NEW.id_validador AND id_servicio=NEW.id_servicio;
+        IF NOT FOUND THEN RAISE EXCEPTION 'R23: el validador no está autorizado para este servicio'; END IF;
+        IF v_local::time<v_com.hora_apertura OR v_local::time>=v_com.hora_cierre THEN
+          RAISE EXCEPTION 'R36: canje fuera del horario del comercio';
+        END IF;
+      END IF;
+      IF NEW.id_reserva IS NOT NULL THEN
+        SELECT * INTO v_res 
+        FROM reserva_experiencia 
+        WHERE id_reserva=NEW.id_reserva FOR UPDATE;
+
+        SELECT * INTO v_ses 
+        FROM sesion_experiencia 
+        WHERE id_sesion=v_res.id_sesion;
+        IF v_res.estado_reserva NOT IN ('confirmada','utilizada') OR v_ses.estado_sesion<>'en_curso'
+           OR NEW.fecha_hora_canje<v_ses.fecha_hora_inicio OR NEW.fecha_hora_canje>=v_ses.fecha_hora_fin THEN
+          RAISE EXCEPTION 'R42: la reserva o la sesión no permiten el canje';
+        END IF;
+      END IF;
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER credencial_guard BEFORE INSERT OR UPDATE OR DELETE ON credencial FOR EACH ROW EXECUTE FUNCTION tg_credencial_guard();
+
+  -- R47: al canjear una credencial de reserva, la reserva pasa a "utilizada"
+  CREATE FUNCTION tg_marcar_reserva() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF NEW.estado_pase='canjeado' AND OLD.estado_pase='emitido' AND NEW.id_reserva IS NOT NULL THEN
+      UPDATE reserva_experiencia SET estado_reserva='utilizada'
+       WHERE id_reserva=NEW.id_reserva AND estado_reserva='confirmada';
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER credencial_asistencia AFTER UPDATE ON credencial FOR EACH ROW EXECUTE FUNCTION tg_marcar_reserva();
+
+  -- R9/R10/R16/R17/R25/R55: incidencias
+  CREATE FUNCTION tg_incidencia_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE v_rif texto; v_regular boolean; v_n bigint;
+  BEGIN
+    SELECT rif INTO v_rif 
+    FROM institucion 
+    WHERE id_usuario=NEW.id_usuario_genera;
+
+    SELECT count(*) INTO v_n 
+    FROM visitante 
+    WHERE id_usuario=NEW.id_usuario_genera;
+
+    SELECT v_n+count(*) INTO v_n 
+    FROM guia 
+    WHERE id_usuario=NEW.id_usuario_genera;
+
+    v_regular:=(v_n>0);
+    IF v_rif IS NULL AND NOT v_regular THEN RAISE EXCEPTION 'R9: solo instituciones, visitantes y guías pueden reportar'; END IF;
+    IF TG_OP='INSERT' THEN
+      IF NEW.estado_operativo<>'activo' OR (v_regular AND NEW.estado_verificacion<>'preliminar') THEN
+        RAISE EXCEPTION 'R10: una incidencia nace activa (y preliminar si la reporta un visitante o guía)';
+      END IF;
+    ELSE
+      IF OLD.id_usuario_genera<>NEW.id_usuario_genera
+         OR (OLD.estado_verificacion='confirmado' AND (NEW.estado_verificacion<>'confirmado' OR NEW.rif_valida IS DISTINCT FROM OLD.rif_valida))
+         OR (OLD.estado_operativo='resuelto' AND NEW IS DISTINCT FROM OLD) THEN
+        RAISE EXCEPTION 'R55: incidencia confirmada o resuelta protegida';
+      END IF;
+    END IF;
+    IF v_rif IS NOT NULL THEN
+      IF NEW.estado_verificacion<>'confirmado' OR NEW.rif_valida IS NOT NULL THEN
+        RAISE EXCEPTION 'R17: el reporte institucional nace confirmado y sin validador';
+      END IF;
+    ELSE
+      IF (NEW.estado_verificacion='confirmado')<>(NEW.rif_valida IS NOT NULL) THEN
+        RAISE EXCEPTION 'R10: confirmar exige la institución que valida';
+      END IF;
+      v_rif:=NEW.rif_valida;
+    END IF;
+    IF NEW.rif_cierra IS NOT NULL AND NEW.rif_cierra IS DISTINCT FROM v_rif THEN RAISE EXCEPTION 'R16: solo la institución responsable cierra la incidencia'; END IF;
+    IF NEW.rif_autoriza_prorroga IS NOT NULL AND NEW.rif_autoriza_prorroga IS DISTINCT FROM v_rif THEN RAISE EXCEPTION 'R25: solo la institución responsable autoriza la prórroga'; END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER incidencia_guard BEFORE INSERT OR UPDATE ON incidencia FOR EACH ROW EXECUTE FUNCTION tg_incidencia_guard();
+
+  -- R46/R48: ciclo de vida de la sesión
+  CREATE FUNCTION tg_sesion_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF TG_OP='INSERT' THEN
+      IF NEW.estado_sesion<>'programada' THEN RAISE EXCEPTION 'R46: una sesión nace programada'; END IF;
+      RETURN NEW;
+    END IF;
+    IF (NEW.titulo_representativo,NEW.fecha_activacion,NEW.fecha_hora_inicio,NEW.fecha_hora_fin)
+       IS DISTINCT FROM (OLD.titulo_representativo,OLD.fecha_activacion,OLD.fecha_hora_inicio,OLD.fecha_hora_fin) THEN
+      PERFORM 1 FROM reserva_experiencia WHERE id_sesion=OLD.id_sesion AND estado_reserva IN ('confirmada','utilizada') LIMIT 1;
+      IF FOUND THEN RAISE EXCEPTION 'R48: una sesión con reservas no puede cambiar su experiencia ni su horario'; END IF;
+    END IF;
+    IF NEW.estado_sesion<>OLD.estado_sesion AND NOT
+       ((OLD.estado_sesion='programada' AND NEW.estado_sesion IN ('en_curso','cancelada'))
+        OR (OLD.estado_sesion='en_curso' AND NEW.estado_sesion='finalizada')) THEN
+      RAISE EXCEPTION 'R46: transición de sesión no permitida (% -> %)',OLD.estado_sesion,NEW.estado_sesion;
+    END IF;
+    IF NEW.estado_sesion='en_curso' AND OLD.estado_sesion='programada'
+       AND (now()<NEW.fecha_hora_inicio OR now()>=NEW.fecha_hora_fin) THEN
+      RAISE EXCEPTION 'R46: la sesión solo inicia dentro de su intervalo';
+    END IF;
+    IF NEW.estado_sesion='finalizada' AND OLD.estado_sesion='en_curso' AND now()<NEW.fecha_hora_fin THEN
+      RAISE EXCEPTION 'R46: la sesión aún no ha terminado';
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER sesion_guard BEFORE INSERT OR UPDATE ON sesion_experiencia FOR EACH ROW EXECUTE FUNCTION tg_sesion_guard();
+
+  -- Cascada de la sesión: cancelada -> reservas canceladas; finalizada -> no asistidas y pases vencidos
+  CREATE FUNCTION tg_sesion_cierre() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF NEW.estado_sesion='cancelada' AND OLD.estado_sesion<>NEW.estado_sesion THEN
+      UPDATE reserva_experiencia SET estado_reserva='cancelada' 
+      WHERE id_sesion=NEW.id_sesion AND estado_reserva='confirmada';
+    END IF;
+    IF NEW.estado_sesion='finalizada' AND OLD.estado_sesion<>NEW.estado_sesion THEN
+      UPDATE reserva_experiencia SET estado_reserva='no_asistida' 
+      WHERE id_sesion=NEW.id_sesion AND estado_reserva='confirmada';
+      UPDATE credencial c SET estado_pase='vencido' 
+      FROM reserva_experiencia r
+      WHERE r.id_reserva=c.id_reserva AND r.id_sesion=NEW.id_sesion AND c.estado_pase='emitido';
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER sesion_cierre AFTER UPDATE ON sesion_experiencia FOR EACH ROW EXECUTE FUNCTION tg_sesion_cierre();
+
+  -- R40/R43/R46/R47/R49: reserva
+  CREATE FUNCTION tg_reserva_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE v_ses sesion_experiencia%ROWTYPE; v_exp experiencia%ROWTYPE; v_desc numeric;
+  BEGIN
+    IF TG_OP='DELETE' THEN RAISE EXCEPTION 'R49: se conserva el historial de reservas (cancele en lugar de eliminar)'; END IF;
+    IF TG_OP='INSERT' THEN
+      SELECT * INTO v_ses 
+      FROM sesion_experiencia 
+      WHERE id_sesion=NEW.id_sesion FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'R40: la sesión % no existe',NEW.id_sesion; END IF;
+
+      SELECT * INTO v_exp 
+      FROM experiencia 
+      WHERE (titulo_representativo,fecha_activacion)=(v_ses.titulo_representativo,v_ses.fecha_activacion);
+      IF NEW.estado_reserva<>'confirmada' OR v_ses.estado_sesion<>'programada' OR v_exp.estado_experiencia<>'activa'
+         OR NEW.fecha_hora_reserva>=v_ses.fecha_hora_inicio
+         OR hora_a_fecha_vzla(NEW.fecha_hora_reserva) NOT BETWEEN v_exp.fecha_activacion AND v_exp.fecha_vencimiento THEN
+        RAISE EXCEPTION 'R40/R46: la sesión no admite reservas (estado, vigencia u horario)';
+      END IF;
+      SELECT greatest(v_exp.porcentaje_descuento,coalesce(max(n.porcentaje_descuento),0)) INTO v_desc
+      FROM alcanza a JOIN nivel n ON n.nombre_nivel=a.nombre_nivel
+      WHERE (a.tipo_documento,a.numero_documento)=(NEW.tipo_documento,NEW.numero_documento) AND a.fecha<=NEW.fecha_hora_reserva;
+      IF NEW.porcentaje_descuento_aplicado<>v_desc OR NEW.precio_unitario_aplicado<>round(v_exp.precio_base*(1-v_desc/100),2) THEN
+        RAISE EXCEPTION 'R49: precio o descuento aplicado incorrecto (esperado % %%)',v_desc;
+      END IF;
+      RETURN NEW;
+    END IF;
+    IF (to_jsonb(NEW)-'estado_reserva') IS DISTINCT FROM (to_jsonb(OLD)-'estado_reserva') THEN
+      RAISE EXCEPTION 'R49: los datos históricos de la reserva no se modifican';
+    END IF;
+    IF NEW.estado_reserva<>OLD.estado_reserva AND OLD.estado_reserva<>'confirmada' THEN
+      RAISE EXCEPTION 'R46: la reserva % es terminal',OLD.estado_reserva;
+    END IF;
+    IF NEW.estado_reserva IN ('cancelada','no_asistida') THEN
+      PERFORM 1 FROM credencial 
+      WHERE id_reserva=OLD.id_reserva AND estado_pase='canjeado' LIMIT 1;
+      IF FOUND THEN RAISE EXCEPTION 'R43: la reserva tiene una credencial canjeada'; END IF;
+    END IF;
+    IF NEW.estado_reserva='utilizada' THEN
+      PERFORM 1 FROM credencial 
+      WHERE id_reserva=OLD.id_reserva AND estado_pase='canjeado' LIMIT 1;
+      IF NOT FOUND THEN RAISE EXCEPTION 'R47: la reserva solo es utilizada si una credencial fue canjeada'; END IF;
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER reserva_guard BEFORE INSERT OR UPDATE OR DELETE ON reserva_experiencia FOR EACH ROW EXECUTE FUNCTION tg_reserva_guard();
+
+  -- Cancelar reserva -> cancelar sus credenciales emitidas
+  CREATE FUNCTION tg_reserva_cancelacion() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF NEW.estado_reserva='cancelada' AND OLD.estado_reserva<>NEW.estado_reserva THEN
+      UPDATE credencial SET estado_pase='cancelado' 
+      WHERE id_reserva=NEW.id_reserva AND estado_pase='emitido';
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER reserva_cancelacion AFTER UPDATE ON reserva_experiencia FOR EACH ROW EXECUTE FUNCTION tg_reserva_cancelacion();
+
+  -- R52: no alterar un nivel ya otorgado
+  CREATE FUNCTION tg_nivel_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    PERFORM 1 FROM alcanza 
+    WHERE nombre_nivel=OLD.nombre_nivel LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'R52: el nivel "%" ya fue otorgado y no puede modificarse ni eliminarse',OLD.nombre_nivel; END IF;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER nivel_guard BEFORE UPDATE OR DELETE ON nivel FOR EACH ROW EXECUTE FUNCTION tg_nivel_guard();
+
+  -- R38: no alterar una colección ya completada por algún visitante
+  CREATE FUNCTION tg_coleccion_guard() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF TG_OP<>'INSERT' THEN
+      PERFORM 1 FROM completa 
+      WHERE nombre_coleccion=OLD.nombre_coleccion LIMIT 1;
+      IF FOUND THEN RAISE EXCEPTION 'R38: la colección "%" ya fue completada y no puede alterarse',OLD.nombre_coleccion; END IF;
+    END IF;
+    IF TG_OP<>'DELETE' THEN
+      PERFORM 1 FROM completa 
+      WHERE nombre_coleccion=NEW.nombre_coleccion LIMIT 1;
+      IF FOUND THEN RAISE EXCEPTION 'R38: la colección "%" ya fue completada y no puede alterarse',NEW.nombre_coleccion; END IF;
+      RETURN NEW;
+    END IF;
+    RETURN OLD;
+  END $$;
+  CREATE TRIGGER contiene_guard BEFORE INSERT OR UPDATE OR DELETE ON contiene FOR EACH ROW EXECUTE FUNCTION tg_coleccion_guard();
+
+  -- R60: no se registran visitas ni recorridos en el futuro
+  CREATE FUNCTION tg_sin_futuro() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF TG_TABLE_NAME='visita' THEN
+      IF NEW.fecha_hora>clock_timestamp() THEN RAISE EXCEPTION 'R60: no se puede registrar una visita futura'; END IF;
+    ELSE
+      IF NEW.fecha_inicio>clock_timestamp() OR NEW.fecha_fin>clock_timestamp() THEN RAISE EXCEPTION 'R60: no se puede registrar un recorrido futuro'; END IF;
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER visita_guard BEFORE INSERT OR UPDATE ON visita FOR EACH ROW EXECUTE FUNCTION tg_sin_futuro();
+  CREATE TRIGGER recorrido_guard BEFORE INSERT OR UPDATE ON recorrido FOR EACH ROW EXECUTE FUNCTION tg_sin_futuro();
+  
 COMMIT;
