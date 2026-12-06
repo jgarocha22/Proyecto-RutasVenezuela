@@ -1027,4 +1027,95 @@ BEGIN;
     RETURN NEW;
   END $$;
   CREATE TRIGGER incidencia_alerta AFTER INSERT OR UPDATE ON incidencia FOR EACH ROW EXECUTE FUNCTION tg_alertas();
+
+  -- REGLAS QUE FALTABAN: T4, R6, R11
+
+  -- T4: toda categoría tiene al menos un hito
+  CREATE FUNCTION chk_categoria_con_hito() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE v_cat bigint;
+  BEGIN
+    IF TG_OP='DELETE' THEN v_cat:=OLD.id_categoria; ELSE v_cat:=NEW.id_categoria; END IF;
+    PERFORM 1 FROM categoria 
+    WHERE id_categoria=v_cat;
+    IF NOT FOUND THEN RETURN NULL; END IF;   -- la categoría se eliminó en la misma transacción
+
+    PERFORM 1 FROM hito_categoria 
+    WHERE id_categoria=v_cat LIMIT 1;
+    IF NOT FOUND THEN RAISE EXCEPTION 'T4: la categoría % debe tener al menos un hito',v_cat; END IF;
+    RETURN NULL;
+  END $$;
+  CREATE CONSTRAINT TRIGGER ct_categoria AFTER INSERT ON categoria DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_categoria_con_hito();
+  CREATE CONSTRAINT TRIGGER ct_categoria_hito AFTER DELETE OR UPDATE ON hito_categoria DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_categoria_con_hito();
+
+  -- R6: una parada no puede estar "activa" si todas sus vías están en cierre total
+  CREATE FUNCTION chk_parada_transbordo() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF TG_TABLE_NAME='via' THEN
+      PERFORM 1 FROM parada_via pv0
+        JOIN parada p ON p.codigo_terminal=pv0.codigo_terminal
+        JOIN parada_via pv ON pv.codigo_terminal=p.codigo_terminal
+        JOIN via v ON v.id_via=pv.id_via
+      WHERE pv0.id_via=NEW.id_via AND p.estado_disponibilidad='activa'
+      GROUP BY p.codigo_terminal HAVING bool_and(v.estado='cierre_total') LIMIT 1;
+    ELSE
+      PERFORM 1 FROM parada p
+        JOIN parada_via pv ON pv.codigo_terminal=p.codigo_terminal
+        JOIN via v ON v.id_via=pv.id_via
+      WHERE p.codigo_terminal=NEW.codigo_terminal AND p.estado_disponibilidad='activa'
+      GROUP BY p.codigo_terminal HAVING bool_and(v.estado='cierre_total') LIMIT 1;
+    END IF;
+    IF FOUND THEN RAISE EXCEPTION 'R6: una parada activa no puede tener todas sus vías en cierre total (póngala en mantenimiento o fuera de servicio)'; END IF;
+    RETURN NULL;
+  END $$;
+  CREATE CONSTRAINT TRIGGER ct_r6_parada AFTER INSERT OR UPDATE ON parada DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_parada_transbordo();
+  CREATE CONSTRAINT TRIGGER ct_r6_parada_via AFTER INSERT OR UPDATE ON parada_via DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_parada_transbordo();
+  CREATE CONSTRAINT TRIGGER ct_r6_via AFTER UPDATE OF estado ON via DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_parada_transbordo();
+
+  -- R11: una incidencia solo permanece activa mientras no supere su fecha estimada (o su prórroga justificada)
+  CREATE FUNCTION tg_incidencia_vigencia() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  BEGIN
+    IF NEW.estado_operativo='activo' AND coalesce(NEW.fecha_prorroga,NEW.fecha_estimada_resolucion)<now() THEN
+      RAISE EXCEPTION 'R11: la incidencia superó su fecha límite (%); la institución debe cerrarla o autorizar una prórroga',
+        coalesce(NEW.fecha_prorroga,NEW.fecha_estimada_resolucion);
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER incidencia_vigencia BEFORE INSERT OR UPDATE ON incidencia FOR EACH ROW EXECUTE FUNCTION tg_incidencia_vigencia();
+
+  -- T9: cada validador es exactamente un guía o un comercio  [ORIGEN: Juan]
+  CREATE FUNCTION chk_validador() 
+  RETURNS trigger 
+  LANGUAGE plpgsql 
+  AS $$
+  DECLARE v_id bigint; v_n bigint;
+  BEGIN
+    IF TG_OP='DELETE' THEN v_id:=OLD.id_validador; ELSE v_id:=NEW.id_validador; END IF;
+    IF v_id IS NULL THEN RETURN NULL; END IF;
+    PERFORM 1 FROM validador 
+    WHERE id_validador=v_id;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+
+    SELECT count(*) INTO v_n 
+    FROM guia 
+    WHERE id_validador=v_id;
+
+    SELECT v_n+count(*) INTO v_n 
+    FROM comercio 
+    WHERE id_validador=v_id;
+    IF v_n<>1 THEN RAISE EXCEPTION 'T9: el validador % debe ser exactamente un guía o un comercio',v_id; END IF;
+    RETURN NULL;
+  END $$;
+  CREATE CONSTRAINT TRIGGER ct_val_guia AFTER INSERT OR UPDATE OR DELETE ON guia DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_validador();
+  CREATE CONSTRAINT TRIGGER ct_val_comercio AFTER INSERT OR UPDATE OR DELETE ON comercio DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_validador();
+  CREATE CONSTRAINT TRIGGER ct_val_validador AFTER INSERT ON validador DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION chk_validador();
+
 COMMIT;
