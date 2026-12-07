@@ -378,126 +378,80 @@ import {
                 n of notificacionesFiltradas();
                 track n.id_notificacion
               ) {
-
                 <article
                   class="notification-item"
                   [class.unread]="!n.leida"
                 >
-
                   <div
                     class="notification-icon"
                     [class.critical]="n.nivel_severidad === 'critico'"
                     [class.medium]="n.nivel_severidad === 'medio'"
                   >
-
                     <mat-icon>
                       warning
                     </mat-icon>
-
                   </div>
-
                   <div class="notification-content">
-
                     <div class="notification-heading">
-
                       <h4>
                         Incidencia #{{ n.numero_reporte }}
                       </h4>
-
                       @if (!n.leida) {
-
                         <span class="unread-dot"></span>
-
                       }
-
                     </div>
-
                     <div class="notification-meta">
-
                       <span
                         class="severity"
                         [class.severity-high]="n.nivel_severidad === 'critico'"
                         [class.severity-medium]="n.nivel_severidad === 'medio'"
                         [class.severity-low]="n.nivel_severidad === 'bajo'"
                       >
-
                         {{ severidadTexto(n.nivel_severidad) }}
-
                       </span>
-
                       <span class="muted">
                         {{ n.estado_operativo }}
                       </span>
-
                       <span class="muted">
                         {{ n.fecha_hora | date:'dd/MM/yyyy HH:mm' }}
                       </span>
-
                     </div>
-
                     <p class="notification-message">
                       {{ n.mensaje }}
                     </p>
-
                     @if (!n.leida) {
-
                       <button
                         mat-button
                         color="primary"
                         [disabled]="ocupado()"
                         (click)="marcarLeida(n)"
                       >
-
                         <mat-icon>done</mat-icon>
                         Marcar como leída
-
                       </button>
-
                     } @else {
-
                       <span class="read-label">
-
                         <mat-icon>done_all</mat-icon>
                         Leída
-
-                      </span>
-
-                    }
-
+                      </span>}
                   </div>
-
-                </article>
-
-              }
-
+                </article>}
             </div>
-
           }
-
         </div>
-
       } @else if (!loading()) {
-
         <div class="surface-card empty-state initial-state">
-
           <mat-icon>
             notifications_none
           </mat-icon>
-
           <h3>Alertas por ruta</h3>
-
           <p>
             Selecciona un visitante y presiona
             Consultar alertas para comenzar.
           </p>
-
-        </div>
-
-      }
-
+        </div>}
     </div>
   `,
-
   styles: [
     `
       .search-bar {
@@ -507,17 +461,14 @@ import {
         gap: 14px;
         padding: 16px;
       }
-
       .preset-field {
         min-width: 260px;
         flex: 1.4;
       }
-
       .search-bar mat-form-field:not(.preset-field) {
         min-width: 170px;
         flex: 1;
       }
-
       .visitor-info {
         display: flex;
         align-items: center;
@@ -791,25 +742,19 @@ import {
       .initial-state {
         margin-top: 18px;
       }
-
       @media (max-width: 650px) {
-
         .route-item {
           flex-wrap: wrap;
         }
-
         .route-item button {
           width: 100%;
         }
-
         .search-bar mat-form-field {
           min-width: 100% !important;
         }
-
         .search-bar button {
           width: 100%;
         }
-
         .mark-all {
           margin-left: 0;
         }
@@ -824,34 +769,23 @@ import {
 })
 
 export class Fva03AlertasRutaComponent implements OnInit {
-
   private readonly fb = inject(FormBuilder);
-
   private readonly consultaService =
     inject(ConsultaService);
-
   private readonly fva03Service =
     inject(Fva03Service);
-
   private readonly notify =
     inject(NotificationService);
-
   readonly loading = signal(false);
-
   readonly procesando = signal(false);
-
   readonly ocupado = computed(
     () => this.loading() || this.procesando()
   );
-
   readonly visitantes =
     signal<VisitanteNivelResumen[]>([]);
-
   readonly rutas = signal<RutaAlerta[]>([]);
-
   readonly notificaciones =
     signal<NotificacionRuta[]>([]);
-
   readonly visitanteConsultado = signal<{
     tipo: TipoDocumento;
     doc: string;
@@ -1078,25 +1012,17 @@ export class Fva03AlertasRutaComponent implements OnInit {
         lista.map(n =>
           n.id_notificacion ===
           notificacion.id_notificacion
-
             ? { ...n, leida: true }
             : n
         )
       );
-
     } catch (err) {
-
       this.notify.error(err);
-
     } finally {
-
       this.form.enable();
       this.procesando.set(false);
-
     }
-
   }
-
   async marcarTodasLeidas(): Promise<void> {
 
     const visitante = this.visitanteConsultado();
