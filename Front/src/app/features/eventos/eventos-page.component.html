@@ -1,0 +1,31 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">Eventos Temporales</h1>
+      <p class="page-subtitle">
+        Gestión de eventos asociados a hitos (v_eventos · fn_crear_evento / fn_actualizar_evento /
+        fn_eliminar_evento).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nuevo evento
+      </button>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="eventos()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar evento o hito..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>
