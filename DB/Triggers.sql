@@ -992,41 +992,101 @@ BEGIN;
   CREATE TRIGGER progreso_visitante AFTER INSERT ON visitante FOR EACH ROW EXECUTE FUNCTION tg_progreso();
 
   -- FVA-03: incidencia confirmada activa -> notificar a seguidores de rutas afectadas
-  CREATE FUNCTION tg_alertas() 
-  RETURNS trigger 
-  LANGUAGE plpgsql 
-  AS $$
-  BEGIN
-    IF NEW.estado_verificacion='confirmado' AND NEW.estado_operativo='activo'
-       AND coalesce(NEW.fecha_prorroga,NEW.fecha_estimada_resolucion)>=now() THEN
-      IF TG_OP='UPDATE' THEN
-        IF OLD.estado_verificacion='confirmado' THEN RETURN NEW; END IF;
-      END IF;
-
-      -- Rutas que pasan por un hito afectado o por un hito sobre una vía afectada
-      INSERT INTO notificacion (fecha_hora,mensaje,leida,tipo_documento,numero_documento,numero_reporte)
-      SELECT DISTINCT now(),NEW.narrativa,false,f.tipo_documento,f.numero_documento,NEW.numero_reporte
-      FROM sigue f
-        JOIN secuencia q ON q.id_ruta=f.id_ruta
-        JOIN hito h ON h.id_punto=q.id_punto
-        LEFT JOIN via v ON v.id_via=h.id_via
-      WHERE f.fecha_suscripcion<=now() AND NEW.id_afectado IN (h.id_afectado,v.id_afectado)
-      ON CONFLICT DO NOTHING;
-
-      -- Rutas que pasan por una parada sobre una vía afectada
-      INSERT INTO notificacion (fecha_hora,mensaje,leida,tipo_documento,numero_documento,numero_reporte)
-      SELECT DISTINCT now(),NEW.narrativa,false,f.tipo_documento,f.numero_documento,NEW.numero_reporte
-      FROM sigue f
-        JOIN secuencia q ON q.id_ruta=f.id_ruta
-        JOIN parada p ON p.id_punto=q.id_punto
-        JOIN parada_via pv ON pv.codigo_terminal=p.codigo_terminal
-        JOIN via v ON v.id_via=pv.id_via
-      WHERE f.fecha_suscripcion<=now() AND v.id_afectado=NEW.id_afectado
-      ON CONFLICT DO NOTHING;
+  CREATE OR REPLACE FUNCTION rutas.alertas()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = rutas, pg_catalog
+AS $$
+DECLARE
+    v_fecha TIMESTAMPTZ := statement_timestamp();
+BEGIN
+    -- Solo incidencias confirmadas.
+    IF NEW.estado_verificacion <> 'confirmado' THEN
+        RETURN NEW;
     END IF;
+    -- Solo incidencias activas.
+    IF NEW.estado_operativo <> 'activo' THEN
+        RETURN NEW;
+    END IF;
+    -- La incidencia debe estar vigente.
+    IF v_fecha < NEW.fecha_hora_deteccion
+       OR v_fecha > COALESCE(
+           NEW.fecha_prorroga,
+           NEW.fecha_estimada_resolucion
+       ) THEN
+        RETURN NEW;
+    END IF;
+    -- Evitar alertas por actualizaciones posteriores.
+    IF TG_OP = 'UPDATE' THEN
+        IF OLD.estado_verificacion = 'confirmado' THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    -- Identificar visitantes de las rutas afectadas.
+    INSERT INTO notificacion (
+        fecha_hora,
+        mensaje,
+        leida,
+        tipo_documento,
+        numero_documento,
+        numero_reporte )
+    SELECT DISTINCT
+        v_fecha,
+        'Alerta de ruta. Incidencia #'
+        || NEW.numero_reporte
+        || '. Severidad: '
+        || NEW.nivel_severidad::TEXT
+        || '. '
+        || NEW.narrativa,
+        FALSE,
+        f.tipo_documento,
+        f.numero_documento,
+        NEW.numero_reporte
+    FROM sigue f
+    JOIN secuencia s
+        ON s.id_ruta = f.id_ruta
+    WHERE f.fecha_suscripcion <= v_fecha
+    AND (
+        -- CASO 1:
+        -- Incidencia directamente sobre un hito.
+        EXISTS (
+            SELECT 1
+            FROM hito h
+            WHERE h.id_punto = s.id_punto
+              AND h.id_afectado = NEW.id_afectado)
+        OR
+        -- CASO 2:
+        -- Incidencia en una via asociada a un hito.
+        EXISTS (
+            SELECT 1
+            FROM hito h
+            JOIN via v
+                ON v.id_via = h.id_via
+
+            WHERE h.id_punto = s.id_punto
+              AND v.id_afectado = NEW.id_afectado)
+        OR
+        -- CASO 3:
+        -- Incidencia en una via asociada a una parada.
+        EXISTS (
+            SELECT 1
+            FROM parada p
+            JOIN parada_via pv
+                ON pv.codigo_terminal =
+                   p.codigo_terminal
+            JOIN via v
+                ON v.id_via = pv.id_via
+            WHERE p.id_punto = s.id_punto
+              AND v.id_afectado = NEW.id_afectado))
+    -- Una sola alerta por visitante e incidencia.
+    ON CONFLICT (
+        tipo_documento,
+        numero_documento,
+        numero_reporte)
+    DO NOTHING;
     RETURN NEW;
-  END $$;
-  CREATE TRIGGER incidencia_alerta AFTER INSERT OR UPDATE ON incidencia FOR EACH ROW EXECUTE FUNCTION tg_alertas();
+END;
+$$;
 
   -- REGLAS QUE FALTABAN: T4, R6, R11
 
