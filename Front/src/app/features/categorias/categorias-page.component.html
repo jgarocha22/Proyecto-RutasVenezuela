@@ -1,0 +1,31 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">Categorías de Hitos</h1>
+      <p class="page-subtitle">
+        Gestión de categorías turísticas (fn_crear_categoria, fn_actualizar_categoria,
+        fn_eliminar_categoria).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nueva categoría
+      </button>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="categorias()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar categoría o hito..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>
