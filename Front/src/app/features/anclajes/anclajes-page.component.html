@@ -1,0 +1,31 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">Puntos de Anclaje 3D</h1>
+      <p class="page-subtitle">
+        Gestión de recursos de realidad aumentada vinculados a hitos (v_anclajes ·
+        fn_crear_anclaje / fn_actualizar_anclaje / fn_eliminar_anclaje).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nuevo anclaje 3D
+      </button>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="anclajes()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar por recurso 3D o hito..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>

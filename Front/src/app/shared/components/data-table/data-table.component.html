@@ -1,0 +1,192 @@
+<div class="table-wrapper">
+  @if (showSearch()) {
+    <div class="table-toolbar no-print">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          matInput
+          type="text"
+          [value]="searchTerm()"
+          (input)="onSearchInput($any($event.target).value)"
+          [placeholder]="searchPlaceholder()"
+          aria-label="Buscar en la tabla"
+        />
+        @if (searchTerm()) {
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            (click)="clearSearch()"
+            aria-label="Limpiar búsqueda"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </mat-form-field>
+
+      <div class="table-meta">
+        <span class="record-count">
+          {{ dataSource.filteredData.length }} de {{ totalRecords() }} registro(s)
+        </span>
+        <ng-content select="[table-toolbar-extra]" />
+      </div>
+    </div>
+  }
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" class="no-print" />
+  }
+
+  <div class="table-scroll">
+    <table mat-table [dataSource]="dataSource" matSort class="rv-table">
+      @for (col of columns(); track col.key) {
+        <ng-container [matColumnDef]="col.key">
+          <th
+            mat-header-cell
+            *matHeaderCellDef
+            [mat-sort-header]="col.key"
+            [disabled]="col.sortable === false"
+            [class.align-right]="col.align === 'right'"
+            [class.align-center]="col.align === 'center'"
+          >
+            {{ col.label }}
+          </th>
+          <td
+            mat-cell
+            *matCellDef="let row"
+            [class.align-right]="col.align === 'right'"
+            [class.align-center]="col.align === 'center'"
+          >
+            @if (col.format) {
+              @if (col.type === 'badge') {
+                <span class="rv-badge" [attr.data-tone]="getBadgeTone(row, col)">
+                  {{ col.format(row) }}
+                </span>
+              } @else {
+                <span>{{ col.format(row) }}</span>
+              }
+            } @else {
+              @switch (col.type) {
+                @case ('boolean') {
+                  <span
+                    class="rv-badge"
+                    [attr.data-tone]="getBooleanValue(row, col) ? 'success' : 'neutral'"
+                  >
+                    {{
+                      getBooleanValue(row, col)
+                        ? (col.trueLabel ?? 'Sí')
+                        : (col.falseLabel ?? 'No')
+                    }}
+                  </span>
+                }
+                @case ('badge') {
+                  <span class="rv-badge" [attr.data-tone]="getBadgeTone(row, col)">
+                    {{ getRawValue(row, col.key) ?? '—' }}
+                  </span>
+                }
+                @case ('number') {
+                  {{
+                    getNumberValue(row, col) !== null
+                      ? (getNumberValue(row, col) | number: '1.0-3')
+                      : '—'
+                  }}
+                }
+                @case ('currency') {
+                  {{
+                    getNumberValue(row, col) !== null
+                      ? ('$ ' + (getNumberValue(row, col) | number: '1.2-2'))
+                      : '—'
+                  }}
+                }
+                @case ('date') {
+                  {{
+                    getDateValue(row, col) !== null
+                      ? (getDateValue(row, col) | date: 'dd/MM/yyyy')
+                      : '—'
+                  }}
+                }
+                @case ('datetime') {
+                  {{
+                    getDateValue(row, col) !== null
+                      ? (getDateValue(row, col) | date: 'dd/MM/yyyy HH:mm')
+                      : '—'
+                  }}
+                }
+                @default {
+                  {{ getRawValue(row, col.key) ?? '—' }}
+                }
+              }
+            }
+          </td>
+        </ng-container>
+      }
+
+      @if (hasAnyAction()) {
+        <ng-container matColumnDef="acciones" stickyEnd>
+          <th mat-header-cell *matHeaderCellDef class="actions-col align-center no-print">
+            Acciones
+          </th>
+          <td mat-cell *matCellDef="let row" class="actions-col align-center no-print">
+            <div class="actions-group">
+              @if (showView()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  color="primary"
+                  matTooltip="Ver detalle"
+                  aria-label="Ver detalle"
+                  (click)="view.emit(row)"
+                >
+                  <mat-icon>visibility</mat-icon>
+                </button>
+              }
+              @if (showEdit()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  color="primary"
+                  matTooltip="Editar"
+                  aria-label="Editar"
+                  (click)="edit.emit(row)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+              }
+              @if (showDelete()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  color="warn"
+                  matTooltip="Eliminar"
+                  aria-label="Eliminar"
+                  (click)="delete.emit(row)"
+                >
+                  <mat-icon>delete</mat-icon>
+                </button>
+              }
+            </div>
+          </td>
+        </ng-container>
+      }
+
+      <tr mat-header-row *matHeaderRowDef="displayedColumns()"></tr>
+      <tr mat-row *matRowDef="let row; columns: displayedColumns()"></tr>
+
+      <tr class="mat-row empty-row" *matNoDataRow>
+        <td class="mat-cell empty-cell" [attr.colspan]="displayedColumns().length">
+          <div class="empty-state">
+            <mat-icon>inbox</mat-icon>
+            <span>{{ emptyMessage() }}</span>
+          </div>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <mat-paginator
+    class="no-print"
+    [pageSize]="pageSize()"
+    [pageSizeOptions]="pageSizeOptions()"
+    showFirstLastButtons
+  />
+</div>

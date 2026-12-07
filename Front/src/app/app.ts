@@ -1,4 +1,5 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { MatIconRegistry } from '@angular/material/icon';
 import { RouterOutlet } from '@angular/router';
 
 @Component({
@@ -8,5 +9,9 @@ import { RouterOutlet } from '@angular/router';
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('Front');
+  private readonly iconRegistry = inject(MatIconRegistry);
+
+  constructor() {
+    this.iconRegistry.setDefaultFontSetClass('material-symbols-outlined');
+  }
 }
