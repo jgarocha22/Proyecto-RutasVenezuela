@@ -1,0 +1,204 @@
+<h2 mat-dialog-title>
+  {{ data.mode === 'create' ? 'Registrar parada de transporte' : 'Editar parada de transporte' }}
+</h2>
+
+<form [formGroup]="form" (ngSubmit)="guardar()">
+  <mat-dialog-content class="dialog-content">
+    @if (loadingDetalle()) {
+      <div class="detalle-loading">
+        <mat-spinner diameter="24" />
+        <span>Cargando elevación, equipamiento, vías e hitos asociados...</span>
+      </div>
+    }
+
+    <div class="form-grid">
+      <mat-form-field appearance="outline">
+        <mat-label>Código de terminal</mat-label>
+        <input matInput formControlName="codigo_terminal" placeholder="Ej. T-021" />
+        @if (form.controls.codigo_terminal.hasError('required')) {
+          <mat-error>El código es obligatorio</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Nombre de la parada</mat-label>
+        <input matInput formControlName="nombre" placeholder="Ej. Terminal Sur" />
+        @if (form.controls.nombre.hasError('required')) {
+          <mat-error>El nombre es obligatorio</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Estado</mat-label>
+        <mat-select formControlName="nombre_estado" (selectionChange)="onEstadoChange($event.value)">
+          @for (est of estados(); track est) {
+            <mat-option [value]="est">{{ est }}</mat-option>
+          }
+        </mat-select>
+        @if (form.controls.nombre_estado.hasError('required')) {
+          <mat-error>Selecciona un estado</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Municipio</mat-label>
+        <mat-select formControlName="nombre_municipio">
+          @for (mun of municipios(); track mun) {
+            <mat-option [value]="mun">{{ mun }}</mat-option>
+          }
+        </mat-select>
+        @if (form.controls.nombre_municipio.hasError('required')) {
+          <mat-error>Selecciona un municipio</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Modalidad de transporte</mat-label>
+        <mat-select formControlName="modalidad_transporte">
+          @for (m of modalidades; track m.value) {
+            <mat-option [value]="m.value">{{ m.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Nivel de adecuación</mat-label>
+        <mat-select formControlName="nivel_adecuacion">
+          @for (a of adecuaciones; track a.value) {
+            <mat-option [value]="a.value">{{ a.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Estado de disponibilidad</mat-label>
+        <mat-select formControlName="estado_disponibilidad">
+          @for (e of estadosParada; track e.value) {
+            <mat-option [value]="e.value">{{ e.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Tarifa básica</mat-label>
+        <input matInput type="number" step="0.01" formControlName="tarifa_basica" />
+        @if (form.controls.tarifa_basica.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Hora de apertura</mat-label>
+        <input matInput type="time" formControlName="hora_apertura" />
+        @if (form.controls.hora_apertura.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Hora de cierre</mat-label>
+        <input matInput type="time" formControlName="hora_cierre" />
+        @if (form.controls.hora_cierre.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Frecuencia promedio (min)</mat-label>
+        <input matInput type="number" step="0.5" formControlName="frecuencia_promedio" />
+        @if (form.controls.frecuencia_promedio.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Capacidad máxima de aforo</mat-label>
+        <input matInput type="number" step="1" formControlName="capacidad_maxima_aforo" />
+        @if (form.controls.capacidad_maxima_aforo.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Latitud</mat-label>
+        <input matInput type="number" step="0.000001" formControlName="latitud" />
+        @if (form.controls.latitud.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Longitud</mat-label>
+        <input matInput type="number" step="0.000001" formControlName="longitud" />
+        @if (form.controls.longitud.hasError('required')) {
+          <mat-error>Obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="span-2">
+        <mat-label>Elevación (m)</mat-label>
+        <input matInput type="number" step="0.001" formControlName="elevacion" />
+        @if (form.controls.elevacion.hasError('required')) {
+          <mat-error>La elevación es obligatoria</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Vías donde se ubica</mat-label>
+        <mat-select formControlName="vias" multiple>
+          @for (via of viasDisponibles(); track via.id_via) {
+            <mat-option [value]="via.id_via">
+              {{ via.nombre_tramo }} ({{ via.nombre_municipio }})
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Hitos cercanos</mat-label>
+        <mat-select formControlName="hitos" multiple>
+          @for (hito of hitosDisponibles(); track hito.id_hito) {
+            <mat-option [value]="hito.id_hito">
+              {{ hito.nombre_hito }} ({{ hito.nombre_municipio }})
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    <mat-divider class="section-divider" />
+
+    <div class="equipamiento-section">
+      <h3>Equipamiento</h3>
+      <div class="equipamiento-grid">
+        <mat-checkbox formControlName="techo_marquesina">Techo / marquesina</mat-checkbox>
+        <mat-checkbox formControlName="iluminacion_nocturna">Iluminación nocturna</mat-checkbox>
+        <mat-checkbox formControlName="taquilla">Taquilla</mat-checkbox>
+        <mat-checkbox formControlName="vigilancia">Vigilancia</mat-checkbox>
+        <mat-checkbox formControlName="estacionamiento_transferencia">
+          Estacionamiento de transferencia
+        </mat-checkbox>
+        <mat-checkbox formControlName="resguardo_bicicletas">Resguardo de bicicletas</mat-checkbox>
+      </div>
+    </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [disabled]="saving()" (click)="dialogRef.close(false)">
+      Cancelar
+    </button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="submit"
+      [disabled]="saving() || loadingDetalle()"
+    >
+      @if (saving()) {
+        <mat-spinner diameter="18" />
+      } @else {
+        <mat-icon>save</mat-icon>
+      }
+      <span>{{ data.mode === 'create' ? 'Crear parada' : 'Guardar cambios' }}</span>
+    </button>
+  </mat-dialog-actions>
+</form>

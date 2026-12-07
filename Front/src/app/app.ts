@@ -1,6 +1,6 @@
-import { Component, signal, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { MatIconRegistry } from '@angular/material/icon';
 import { RouterOutlet } from '@angular/router';
-import { SupabaseService } from './core/services/supabase';
 
 @Component({
   imports: [RouterOutlet],
@@ -9,13 +9,9 @@ import { SupabaseService } from './core/services/supabase';
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('Front');
+  private readonly iconRegistry = inject(MatIconRegistry);
 
-   private sb = inject(SupabaseService);
-
-   constructor() {
-      this.sb.select('v_hitos')
-      .then(d => console.log('SI Conectado. Hitos:', d))
-      .catch(e => console.error('NOPE Error:', e.message));
-   }
+  constructor() {
+    this.iconRegistry.setDefaultFontSetClass('material-symbols-outlined');
+  }
 }

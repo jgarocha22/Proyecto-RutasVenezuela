@@ -1,0 +1,31 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="page-header__titles">
+      <h1 class="page-title">Paradas de Transporte</h1>
+      <p class="page-subtitle">
+        CRUD completo de terminales y paradas (v_paradas · fn_crear_parada / fn_actualizar_parada /
+        fn_eliminar_parada).
+      </p>
+    </div>
+
+    <div class="page-actions">
+      <button mat-stroked-button type="button" (click)="cargar()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+        Actualizar
+      </button>
+      <button mat-flat-button color="primary" type="button" (click)="abrirCrear()">
+        <mat-icon>add</mat-icon>
+        Nueva parada
+      </button>
+    </div>
+  </div>
+
+  <app-data-table
+    [data]="paradas()"
+    [columns]="columns"
+    [loading]="loading()"
+    searchPlaceholder="Buscar por código, nombre, modalidad, vía o hito..."
+    (edit)="abrirEditar($event)"
+    (delete)="confirmarEliminar($event)"
+  />
+</div>
