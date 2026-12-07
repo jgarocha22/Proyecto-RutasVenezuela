@@ -50,17 +50,9 @@ Los scripts de la carpeta `DB` deben ejecutarse **en este orden**. Cada uno se a
 | 8 | Funciones compuestas (rutas, experiencias, usuarios, reservas, incidencias) |
 | 9 | Vistas de lectura y reportes |
 | 10 | Seguridad de vistas y funciones, y permisos de acceso para la API |
-| 11 | Seguridad en el gestor: roles, cuentas de usuario y privilegios (`11_seguridad.sql`) |
-
-Existe también un archivo único que reúne los pasos 1 a 10 (`TODO_supabase_00_a_08.sql`) para ejecutarlo de una sola vez; el paso 11 se ejecuta aparte.
+| 11 | Seguridad en el gestor: roles, cuentas de usuario y privilegios (`Seguridad.sql`) |
 
 Alternativa por terminal (ejecuta todo, incluidas las pruebas):
-
-```bash
-./ejecutar_supabase.sh "postgresql://postgres.xxxx:CLAVE@aws-0-REGION.pooler.supabase.com:5432/postgres"
-```
-
-La cadena se obtiene en Supabase, botón **Connect**, opción **Session pooler** (puerto 5432).
 
 Para una base local:
 
@@ -127,7 +119,7 @@ Cada reporte tiene los botones **Exportar PDF** (incluye todas las filas que cum
 
 ## Seguridad
 
-El script `11_seguridad.sql` implementa la seguridad en el gestor de base de datos:
+El script `Seguridad.sql` implementa la seguridad en el gestor de base de datos:
 
 | Elemento | Detalle |
 |---|---|
@@ -141,8 +133,8 @@ El script es repetible y trae al final ejemplos de verificación con `SET ROLE`.
 
 ## Pruebas
 
-- `09_pruebas.sql` comprueba que cada regla rechaza los datos inválidos y que las operaciones válidas funcionan. Termina con `ROLLBACK`, por lo que no deja datos.
-- `10_demo_procedimientos.sql` ejecuta los procedimientos con cursor y `COMMIT`. Debe correrse con `psql`, fuera de una transacción; el SQL Editor de Supabase no admite esas instrucciones.
+- `Pruebas.sql` comprueba que cada regla rechaza los datos inválidos y que las operaciones válidas funcionan. Termina con `ROLLBACK`, por lo que no deja datos.
+- `DemoProcedimientos.sql` ejecuta los procedimientos con cursor y `COMMIT`. Debe correrse con `psql`, fuera de una transacción; el SQL Editor de Supabase no admite esas instrucciones.
 
 ## Estructura de la aplicación
 
