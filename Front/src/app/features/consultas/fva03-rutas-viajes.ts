@@ -5,12 +5,15 @@ import {
   signal,
   computed,
 } from '@angular/core';
+
 import { DatePipe } from '@angular/common';
+
 import {
   FormBuilder,
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
+
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -18,22 +21,27 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
+
 import {
   ConsultaService,
   VisitanteNivelResumen,
 } from '../../core/services/consulta.service';
+
 import {
   Fva03Service,
   RutaAlerta,
   NotificacionRuta,
   TipoDocumento,
 } from '../../core/services/fva03.service';
+
 import {
   NotificationService,
 } from '../../core/services/notification.service';
+
 @Component({
   selector: 'app-fva03-alertas-ruta',
   standalone: true,
+
   imports: [
     DatePipe,
     ReactiveFormsModule,
@@ -45,9 +53,12 @@ import {
     MatChipsModule,
     MatProgressBarModule,
   ],
+
   template: `
     <div class="page-container">
+
       <!-- ENCABEZADO -->
+
       <div class="page-header">
         <div class="page-header__titles">
 
@@ -105,55 +116,78 @@ import {
             </mat-select>
 
           </mat-form-field>
+
         }
+
         <mat-form-field
           appearance="outline"
           subscriptSizing="dynamic"
         >
+
           <mat-label>Tipo documento</mat-label>
+
           <mat-select formControlName="tipo">
+
             <mat-option value="cedula">
               Cédula
             </mat-option>
+
             <mat-option value="pasaporte">
               Pasaporte
             </mat-option>
+
           </mat-select>
+
         </mat-form-field>
+
         <mat-form-field
           appearance="outline"
           subscriptSizing="dynamic"
         >
+
           <mat-label>Número de documento</mat-label>
+
           <input
             matInput
             formControlName="doc"
             placeholder="Ej. 12345678"
           />
+
           @if (form.controls.doc.hasError('required')) {
+
             <mat-error>
               El documento es obligatorio
             </mat-error>
+
           }
+
         </mat-form-field>
+
         <button
           mat-flat-button
           color="primary"
           type="submit"
           [disabled]="ocupado()"
         >
+
           <mat-icon>search</mat-icon>
           Consultar alertas
+
         </button>
+
       </form>
+
       <!-- BARRA DE CARGA -->
+
       @if (ocupado()) {
         <mat-progress-bar mode="indeterminate" />
       }
 
       @if (visitanteConsultado(); as visitante) {
+
         <div class="visitor-info">
           <mat-icon>person</mat-icon>
+
           <span>
             Visitante consultado:
             <strong>
@@ -161,77 +195,114 @@ import {
             </strong>
           </span>
         </div>
+
         <!-- INDICADORES -->
+
         <div class="kpi-grid">
+
           <div class="surface-card kpi-card">
+
             <mat-icon class="kpi-icon">
               route
             </mat-icon>
+
             <span class="kpi-label">
               Rutas seguidas
             </span>
+
             <span class="kpi-value">
               {{ totalSeguidas() }}
             </span>
+
           </div>
+
           <div class="surface-card kpi-card">
+
             <mat-icon class="kpi-icon">
               notifications
             </mat-icon>
+
             <span class="kpi-label">
               Notificaciones recibidas
             </span>
+
             <span class="kpi-value">
               {{ notificaciones().length }}
             </span>
+
           </div>
+
           <div class="surface-card kpi-card">
+
             <mat-icon class="kpi-icon warning-icon">
               notifications_active
             </mat-icon>
+
             <span class="kpi-label">
               Alertas sin leer
             </span>
+
             <span class="kpi-value">
               {{ totalPendientes() }}
             </span>
+
           </div>
+
         </div>
+
         <!-- RUTAS TURISTICAS -->
+
         <div class="surface-card section-card">
+
           <div class="section-header">
+
             <div>
               <h3 class="card-title">
                 Rutas turísticas
               </h3>
+
               <p class="muted">
                 Selecciona las rutas sobre las que
                 deseas recibir alertas.
               </p>
             </div>
+
             <mat-icon>map</mat-icon>
+
           </div>
+
           @if (rutas().length === 0) {
+
             <div class="empty-state">
               <mat-icon>explore_off</mat-icon>
               <p>No hay rutas disponibles.</p>
             </div>
+
           } @else {
+
             <div class="routes-list">
+
               @for (ruta of rutas(); track ruta.id_ruta) {
+
                 <div class="route-item">
+
                   <div class="route-icon">
                     <mat-icon>route</mat-icon>
                   </div>
+
                   <div class="route-info">
+
                     <span class="route-name">
                       {{ ruta.nombre_ruta }}
                     </span>
+
                     <span class="muted">
                       {{ ruta.nombre_municipio }},
                       {{ ruta.nombre_estado }}
                     </span>
+
                     <mat-chip-set>
+
                       <mat-chip>
                         {{ ruta.tipo_ruta }}
                       </mat-chip>
@@ -359,17 +430,25 @@ import {
 
               <mat-icon>done_all</mat-icon>
               Marcar todas como leídas
+
             </button>
+
           </div>
+
           @if (notificacionesFiltradas().length === 0) {
+
             <div class="empty-state">
+
               <mat-icon>
                 notifications_none
               </mat-icon>
+
               <p>
                 No hay notificaciones en esta categoría.
               </p>
+
             </div>
+
           } @else {
 
             <div class="notifications-list">
@@ -378,80 +457,126 @@ import {
                 n of notificacionesFiltradas();
                 track n.id_notificacion
               ) {
+
                 <article
                   class="notification-item"
                   [class.unread]="!n.leida"
                 >
+
                   <div
                     class="notification-icon"
                     [class.critical]="n.nivel_severidad === 'critico'"
                     [class.medium]="n.nivel_severidad === 'medio'"
                   >
+
                     <mat-icon>
                       warning
                     </mat-icon>
+
                   </div>
+
                   <div class="notification-content">
+
                     <div class="notification-heading">
+
                       <h4>
                         Incidencia #{{ n.numero_reporte }}
                       </h4>
+
                       @if (!n.leida) {
+
                         <span class="unread-dot"></span>
+
                       }
+
                     </div>
+
                     <div class="notification-meta">
+
                       <span
                         class="severity"
                         [class.severity-high]="n.nivel_severidad === 'critico'"
                         [class.severity-medium]="n.nivel_severidad === 'medio'"
                         [class.severity-low]="n.nivel_severidad === 'bajo'"
                       >
+
                         {{ severidadTexto(n.nivel_severidad) }}
+
                       </span>
+
                       <span class="muted">
                         {{ n.estado_operativo }}
                       </span>
+
                       <span class="muted">
                         {{ n.fecha_hora | date:'dd/MM/yyyy HH:mm' }}
                       </span>
+
                     </div>
+
                     <p class="notification-message">
                       {{ n.mensaje }}
                     </p>
+
                     @if (!n.leida) {
+
                       <button
                         mat-button
                         color="primary"
                         [disabled]="ocupado()"
                         (click)="marcarLeida(n)"
                       >
+
                         <mat-icon>done</mat-icon>
                         Marcar como leída
+
                       </button>
+
                     } @else {
+
                       <span class="read-label">
+
                         <mat-icon>done_all</mat-icon>
                         Leída
-                      </span>}
+
+                      </span>
+
+                    }
+
                   </div>
-                </article>}
+
+                </article>
+
+              }
+
             </div>
+
           }
+
         </div>
+
       } @else if (!loading()) {
+
         <div class="surface-card empty-state initial-state">
+
           <mat-icon>
             notifications_none
           </mat-icon>
+
           <h3>Alertas por ruta</h3>
+
           <p>
             Selecciona un visitante y presiona
             Consultar alertas para comenzar.
           </p>
-        </div>}
+
+        </div>
+
+      }
+
     </div>
   `,
+
   styles: [
     `
       .search-bar {
@@ -461,14 +586,17 @@ import {
         gap: 14px;
         padding: 16px;
       }
+
       .preset-field {
         min-width: 260px;
         flex: 1.4;
       }
+
       .search-bar mat-form-field:not(.preset-field) {
         min-width: 170px;
         flex: 1;
       }
+
       .visitor-info {
         display: flex;
         align-items: center;
@@ -742,19 +870,25 @@ import {
       .initial-state {
         margin-top: 18px;
       }
+
       @media (max-width: 650px) {
+
         .route-item {
           flex-wrap: wrap;
         }
+
         .route-item button {
           width: 100%;
         }
+
         .search-bar mat-form-field {
           min-width: 100% !important;
         }
+
         .search-bar button {
           width: 100%;
         }
+
         .mark-all {
           margin-left: 0;
         }
@@ -769,23 +903,34 @@ import {
 })
 
 export class Fva03AlertasRutaComponent implements OnInit {
+
   private readonly fb = inject(FormBuilder);
+
   private readonly consultaService =
     inject(ConsultaService);
+
   private readonly fva03Service =
     inject(Fva03Service);
+
   private readonly notify =
     inject(NotificationService);
+
   readonly loading = signal(false);
+
   readonly procesando = signal(false);
+
   readonly ocupado = computed(
     () => this.loading() || this.procesando()
   );
+
   readonly visitantes =
     signal<VisitanteNivelResumen[]>([]);
+
   readonly rutas = signal<RutaAlerta[]>([]);
+
   readonly notificaciones =
     signal<NotificacionRuta[]>([]);
+
   readonly visitanteConsultado = signal<{
     tipo: TipoDocumento;
     doc: string;
@@ -803,32 +948,50 @@ export class Fva03AlertasRutaComponent implements OnInit {
     () => this.notificaciones()
       .filter(n => !n.leida).length
   );
+
   readonly notificacionesFiltradas = computed(() => {
+
     const lista = this.notificaciones();
+
     switch (this.filtro()) {
+
       case 'pendientes':
         return lista.filter(n => !n.leida);
+
       case 'leidas':
         return lista.filter(n => n.leida);
+
       default:
         return lista;
+
     }
+
   });
+
   readonly form = this.fb.nonNullable.group({
+
     tipo: [
       'cedula' as TipoDocumento,
       [Validators.required],
     ],
+
     doc: ['', [Validators.required]],
+
   });
+
   ngOnInit(): void {
     void this.cargarVisitantes();
   }
+
   private async cargarVisitantes(): Promise<void> {
+
     try {
+
       const lista =
         await this.consultaService.listarVisitantes();
+
       this.visitantes.set(lista);
+
       if (
         lista.length > 0 &&
         !this.form.controls.doc.value &&
@@ -836,10 +999,13 @@ export class Fva03AlertasRutaComponent implements OnInit {
       ) {
         this.seleccionarVisitante(lista[0]);
       }
+
     } catch {
       // Se permite ingresar el documento manualmente.
     }
+
   }
+
   seleccionarVisitante(
     v: VisitanteNivelResumen
   ): void {
@@ -935,56 +1101,87 @@ export class Fva03AlertasRutaComponent implements OnInit {
           new Date(a.fecha_hora).getTime()
       )
     );
+
   }
+
   async actualizar(): Promise<void> {
+
     const visitante = this.visitanteConsultado();
+
     if (!visitante || this.ocupado()) return;
+
     this.loading.set(true);
     this.form.disable();
+
     try {
+
       await this.cargarDatos(
         visitante.tipo,
         visitante.doc
       );
+
     } catch (err) {
+
       this.notify.error(err);
+
     } finally {
+
       this.form.enable();
       this.loading.set(false);
+
     }
+
   }
+
   async cambiarSuscripcion(
     ruta: RutaAlerta
   ): Promise<void> {
+
     const visitante = this.visitanteConsultado();
+
     if (!visitante || this.ocupado()) return;
+
     this.procesando.set(true);
     this.form.disable();
+
     try {
+
       if (ruta.seguida) {
+
         await this.fva03Service.dejarDeSeguir(
           visitante.tipo,
           visitante.doc,
           ruta.id_ruta
         );
+
       } else {
+
         await this.fva03Service.seguirRuta(
           visitante.tipo,
           visitante.doc,
           ruta.id_ruta
         );
+
       }
+
       await this.cargarDatos(
         visitante.tipo,
         visitante.doc
       );
+
     } catch (err) {
+
       this.notify.error(err);
+
     } finally {
+
       this.form.enable();
       this.procesando.set(false);
+
     }
+
   }
+
   async marcarLeida(
     notificacion: NotificacionRuta
   ): Promise<void> {
@@ -1012,17 +1209,25 @@ export class Fva03AlertasRutaComponent implements OnInit {
         lista.map(n =>
           n.id_notificacion ===
           notificacion.id_notificacion
+
             ? { ...n, leida: true }
             : n
         )
       );
+
     } catch (err) {
+
       this.notify.error(err);
+
     } finally {
+
       this.form.enable();
       this.procesando.set(false);
+
     }
+
   }
+
   async marcarTodasLeidas(): Promise<void> {
 
     const visitante = this.visitanteConsultado();
@@ -1045,25 +1250,40 @@ export class Fva03AlertasRutaComponent implements OnInit {
         visitante.tipo,
         visitante.doc
       );
+
     } catch (err) {
+
       this.notify.error(err);
+
     } finally {
+
       this.form.enable();
       this.procesando.set(false);
+
     }
+
   }
+
   severidadTexto(
     severidad: string
   ): string {
+
     switch (severidad) {
+
       case 'critico':
         return 'Crítica';
+
       case 'medio':
         return 'Media';
+
       case 'bajo':
         return 'Baja';
+
       default:
         return severidad;
+
     }
+
   }
+
 }

@@ -90,6 +90,15 @@ export class LayoutComponent {
           route: '/consultas/progreso-visitante',
           icon: 'military_tech',
         },
+
+        // FVA-03 - Alertas por Ruta
+        // Autor: Luis Godoy
+        {
+          label: 'FVA-03 · Alertas por Ruta',
+          route: '/consultas/alertas-ruta',
+          icon: 'notifications_active',
+        },
+
       ],
     },
     {

@@ -98,6 +98,17 @@ export const routes: Routes = [
                 (m) => m.Fva01ProgresoVisitanteComponent,
               ),
           },
+
+          // FVA-03 - Alertas por Ruta
+          // Autor: Luis Godoy
+          {
+            path: 'alertas-ruta',
+            loadComponent: () =>
+              import('./features/consultas/fva03-rutas-viajes').then(
+                (m) => m.Fva03AlertasRutaComponent,
+              ),
+          },
+
         ],
       },
       {
